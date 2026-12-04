@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axial-compute.github.io/runout/schemas/runout-wall-v1.schema.json",
+  "title": "Runout wall-thickness result v1",
+  "description": "JSON projection of WallThicknessResult.to_dict(); null denotes an unavailable measurement.",
+  "type": "object",
+  "properties": {
+    "passed": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "thinnest_measured_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "p01_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "p05_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "median_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "worst_point_a": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "worst_point_b": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "n_rays": {
+      "type": "integer"
+    },
+    "n_valid_hits": {
+      "type": "integer"
+    },
+    "n_violations": {
+      "type": "integer"
+    },
+    "violation_area_frac": {
+      "type": "number"
+    },
+    "slenderness_ratio": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "wall_ms": {
+      "type": "number"
+    },
+    "min_wall_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "max_opening_deg": {
+      "type": "number"
+    },
+    "device": {
+      "type": "string"
+    },
+    "sample_points_mm": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
+    "sample_chords_mm": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "sample_valid": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "boolean"
+      }
+    }
+  },
+  "required": [
+    "passed",
+    "thinnest_measured_mm",
+    "p01_mm",
+    "p05_mm",
+    "median_mm",
+    "worst_point_a",
+    "worst_point_b",
+    "n_rays",
+    "n_valid_hits",
+    "n_violations",
+    "violation_area_frac",
+    "slenderness_ratio",
+    "wall_ms",
+    "min_wall_mm",
+    "max_opening_deg",
+    "device"
+  ],
+  "additionalProperties": false
+}

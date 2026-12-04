@@ -20,10 +20,12 @@ classifiers = [
     "Intended Audience :: Manufacturing",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Physics",
 ]
 dependencies = [
@@ -35,6 +37,7 @@ dependencies = [
 [project.optional-dependencies]
 boolean = ["manifold3d>=3.0"]
 step = ["nanocct>=8.0; python_version == '3.12'"]
+ocp = ["cadquery-ocp>=7.7"]
 mujoco = [
     "mujoco>=4.0.0; python_version >= '3.11'",
     "mujoco-warp>=4.0.0; python_version >= '3.11'",
@@ -52,6 +55,9 @@ Changelog = "https://github.com/Axial-Compute/runout/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+runout = ["py.typed", "schemas/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

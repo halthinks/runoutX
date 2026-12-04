@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axial-compute.github.io/runout/schemas/runout-poses-v1.schema.json",
+  "title": "Runout rigid-pose results v1",
+  "description": "Ordered JSON projections of PairDistanceResult.to_dict() for one part pair.",
+  "type": "object",
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "min_distance_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_penetration_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "signed_clearance_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lower_bound_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "upper_bound_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "n_bvh_active_tris": {
+            "type": "integer"
+          },
+          "wall_ms": {
+            "type": "number"
+          },
+          "has_strict_crossing": {
+            "type": "boolean"
+          },
+          "overlap_mm3": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "min_distance_mm",
+          "max_penetration_mm",
+          "signed_clearance_mm",
+          "lower_bound_mm",
+          "upper_bound_mm",
+          "n_bvh_active_tris",
+          "wall_ms",
+          "has_strict_crossing",
+          "overlap_mm3"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "results"
+  ],
+  "additionalProperties": false
+}
