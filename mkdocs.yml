@@ -1,0 +1,14 @@
+site_name: Runout
+site_description: CAD clearance, assembly motion, and wall-thickness verification
+repo_url: https://github.com/Axial-Compute/runout
+theme:
+  name: material
+  features:
+    - content.code.copy
+nav:
+  - Overview and Python API: index.md
+  - CLI, schemas, and MCP: cli-and-schemas.md
+  - MuJoCo Warp tuning: mujoco-tuning.md
+markdown_extensions:
+  - fenced_code
+  - tables
