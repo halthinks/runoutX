@@ -9,6 +9,20 @@ from .distance import (
     pair_distance_poses_batch_gpu,
     pair_distance_poses_gpu,
 )
+from .escape import (
+    EscapeCandidateResult,
+    EscapeDirectionResult,
+    fibonacci_sphere_directions,
+    find_escape_direction_gpu,
+)
+from .gradients import PairGradientResult, pair_clearance_gradient_gpu
+from .helical import (
+    HelicalResult,
+    HelicalStageSpec,
+    MultiStageHelicalResult,
+    check_helical_removable_gpu,
+    check_multi_stage_helical_gpu,
+)
 from .mesh_io import (
     export_overlap_stl,
     load_obj,
@@ -88,4 +102,15 @@ __all__ = [
     "check_assembly_geometry_gpu",
     "check_step_assembly_geometry_gpu",
     "check_wall_thickness_gpu",
+    "EscapeCandidateResult",
+    "EscapeDirectionResult",
+    "fibonacci_sphere_directions",
+    "find_escape_direction_gpu",
+    "HelicalResult",
+    "HelicalStageSpec",
+    "MultiStageHelicalResult",
+    "check_helical_removable_gpu",
+    "check_multi_stage_helical_gpu",
+    "PairGradientResult",
+    "pair_clearance_gradient_gpu",
 ]
