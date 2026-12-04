@@ -43,6 +43,7 @@ dev = ["pytest>=8.0", "manifold3d>=3.0"]
 
 [project.scripts]
 runout = "runout.cli:main"
+runout-mcp = "runout.mcp_server:main"
 
 [project.urls]
 Homepage = "https://github.com/Axial-Compute/runout"
