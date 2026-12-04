@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axial-compute.github.io/runout/schemas/runout-static-v1.schema.json",
+  "title": "Runout static assembly result v1",
+  "description": "JSON projection of StepAssemblyGeometryResult.to_dict(); null denotes an unavailable measurement.",
+  "type": "object",
+  "properties": {
+    "passed": {
+      "type": "boolean"
+    },
+    "pairs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "part_a": {
+            "type": "string"
+          },
+          "part_b": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "min_distance_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "max_penetration_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "signed_clearance_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "overlap_mm3": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "decided_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_a",
+          "part_b",
+          "passed",
+          "min_distance_mm",
+          "max_penetration_mm",
+          "signed_clearance_mm",
+          "overlap_mm3",
+          "decided_by"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "max_overlap_mm3": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "min_clearance_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "min_keepout_clr_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "keepout_clearances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "box",
+              "cylinder"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "min_clearance_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "required_clearance_mm": {
+            "type": "number"
+          },
+          "closest_part": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overlap_mm3": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "passed",
+          "min_clearance_mm",
+          "required_clearance_mm",
+          "closest_part",
+          "overlap_mm3"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "coaxial_results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "part_a": {
+            "type": "string"
+          },
+          "part_b": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "axis_offset_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tilt_deg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "fitted_radius_a_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "fitted_radius_b_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "n_tris_a": {
+            "type": "integer"
+          },
+          "n_tris_b": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "part_a",
+          "part_b",
+          "passed",
+          "axis_offset_mm",
+          "tilt_deg",
+          "fitted_radius_a_mm",
+          "fitted_radius_b_mm",
+          "n_tris_a",
+          "n_tris_b",
+          "note"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "part_components": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer"
+      }
+    },
+    "single_component_violations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "n_pairs_total": {
+      "type": "integer"
+    },
+    "n_pairs_bvh": {
+      "type": "integer"
+    },
+    "n_pairs_boolean": {
+      "type": "integer"
+    },
+    "wall_ms": {
+      "type": "number"
+    },
+    "stage_ms": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "device": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "passed",
+    "pairs",
+    "max_overlap_mm3",
+    "min_clearance_mm",
+    "min_keepout_clr_mm",
+    "keepout_clearances",
+    "coaxial_results",
+    "part_components",
+    "single_component_violations",
+    "n_pairs_total",
+    "n_pairs_bvh",
+    "n_pairs_boolean",
+    "wall_ms",
+    "stage_ms",
+    "device"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axial-compute.github.io/runout/schemas/runout-swept-v1.schema.json",
+  "title": "Runout continuous swept step result v1",
+  "description": "JSON projection of SequenceStepResult.to_dict(); null denotes an unavailable measurement.",
+  "type": "object",
+  "properties": {
+    "passed": {
+      "type": "boolean"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "checker_error"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "moving": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "placed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "outward": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "blocked_by": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "min_gap_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "failure_t_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "final_overlap_mm3": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "sliding": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sliding_step_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "certified_travel_mm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "n_evals": {
+      "type": "integer"
+    },
+    "gpu_evals": {
+      "type": "integer"
+    },
+    "wall_ms": {
+      "type": "number"
+    },
+    "note": {
+      "type": "string"
+    },
+    "step": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "step_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "passed",
+    "status",
+    "reason",
+    "moving",
+    "placed",
+    "outward",
+    "blocked_by",
+    "min_gap_mm",
+    "failure_t_mm",
+    "final_overlap_mm3",
+    "sliding",
+    "sliding_step_mm",
+    "certified_travel_mm",
+    "n_evals",
+    "gpu_evals",
+    "wall_ms",
+    "note",
+    "step",
+    "step_id"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axial-compute.github.io/runout/schemas/runout-finding-v1.schema.json",
+  "title": "Runout engineering finding bundle v1",
+  "description": "ECF-05/ECF-10 gate evidence. Acceptance is never authorization for physical clearance.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "runout/engineering-finding-bundle/v1"
+    },
+    "gate": {
+      "type": "string",
+      "enum": [
+        "static",
+        "swept",
+        "wall",
+        "poses"
+      ]
+    },
+    "passed": {
+      "type": "boolean"
+    },
+    "terminal_state": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "repair_possible",
+        "unsatisfiable",
+        "capability_unavailable"
+      ]
+    },
+    "runout_version": {
+      "type": "string"
+    },
+    "device": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "error"
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "measured_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "threshold_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "overlap_mm3": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "witness_a_mm": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "witness_b_mm": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "parts",
+          "measured_mm",
+          "threshold_mm",
+          "overlap_mm3",
+          "witness_a_mm",
+          "witness_b_mm",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "source_digests": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "receipt_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "physical_clearance_authorized": {
+      "const": false
+    }
+  },
+  "required": [
+    "schema",
+    "gate",
+    "passed",
+    "terminal_state",
+    "runout_version",
+    "device",
+    "findings",
+    "source_digests",
+    "receipt_sha256",
+    "physical_clearance_authorized"
+  ],
+  "additionalProperties": false
+}
