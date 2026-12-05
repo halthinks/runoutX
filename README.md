@@ -125,9 +125,9 @@ vertices_mm, triangles = runout.load_mesh("fixture.gltf", scale=1000.0)
 - `check_helical_removable_gpu` checks coupled rotation and translation; a clear result requires certifying the motion between samples.
 - `pair_clearance_gradient_gpu` returns local translation and rotation derivatives of pair clearance at the closest witness. Check the result's degeneracy flag before using the gradient near contact or penetration.
 
-![Shaft flange hits a thin circlip between two clear poses](docs/assets/circlip_swept_trap.svg)
+![Shaft flange hits a thin circlip between two clear poses](https://raw.githubusercontent.com/halthinks/runoutX/main/docs/assets/circlip_swept_trap.svg)
 
-![Cooling nozzle cutaway colored by relative wall thickness](docs/assets/nozzle_wall_heatmap.svg)
+![Cooling nozzle cutaway colored by relative wall thickness](https://raw.githubusercontent.com/halthinks/runoutX/main/docs/assets/nozzle_wall_heatmap.svg)
 
 ### Wave R5: offline MCP, HTML reports, and wheelhouses
 
@@ -185,7 +185,7 @@ stats = inspect_contacts(mjw_data, bridge, managed_only=True)
 
 Measured on **NVIDIA RTX PRO 6000 Blackwell** (`95 GB`, `sm_120`, CUDA 13.4) and bare-metal **NVIDIA RTX 5090** (CUDA 13.4) vs. **Coal 3.0.3** (`1T` / `28-thread` i7-14700K), **Embree 4**, **OpenCASCADE 8**, and **MuJoCo Warp 4.1.0 GPU SDF**.
 
-![Spline contact comparison showing median CAD overlap for hardened GPU SDF and Runout](docs/assets/splined_clearance_comparison.svg)
+![Spline contact comparison showing median CAD overlap for hardened GPU SDF and Runout](https://raw.githubusercontent.com/halthinks/runoutX/main/docs/assets/splined_clearance_comparison.svg)
 
 **MuJoCo Warp 4.1.0 exact-CAD insertion (`41,122`-tri splined titanium housing + shaft, `0.50 mm` circlip stop — same RTX PRO 6000 GPU):**
 
