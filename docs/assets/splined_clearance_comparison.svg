@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 258" width="760" height="258" role="img" aria-labelledby="title desc">
+  <title id="title">Splined titanium housing and shaft: contact accuracy</title>
+  <desc id="desc">A schematic spline section beside measured median CAD overlap: 162.6 micrometers for the hardened depth-8 GPU SDF, and 2.56 micrometers for runout.mujoco.</desc>
+  <rect width="760" height="258" rx="16" fill="#0e192a"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="26" y="36" fill="#f1f6ff" font-size="21" font-weight="700">Splined shaft · exact CAD contact</text>
+    <text x="26" y="60" fill="#b3c2d8" font-size="13">41,122 triangles · MuJoCo Warp insertion benchmark</text>
+    <rect x="26" y="81" width="263" height="149" rx="9" fill="#142439" stroke="#2e4662"/>
+    <path d="M47 105H268V131H245L235 147H213L203 131H180L170 147H148L138 131H115L105 147H83L73 131H47Z"
+          fill="#384d67" stroke="#92a9c4" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M47 197H268V176H245L235 157H213L203 176H180L170 157H148L138 176H115L105 157H83L73 176H47Z"
+          fill="#15554f" stroke="#61e8c1" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M159 148v8m-4-8h8m-8 8h8" fill="none" stroke="#fff0aa" stroke-width="1.5"/>
+    <text x="157" y="219" fill="#b3c2d8" font-size="11" text-anchor="middle">Spline section · schematic</text>
+    <text x="317" y="99" fill="#f1f6ff" font-size="14" font-weight="700">Median CAD overlap (µm) · lower is better</text>
+    <text x="317" y="130" fill="#b3c2d8" font-size="12">Hardened GPU SDF (d=8)</text>
+    <rect x="317" y="138" width="310" height="12" rx="3" fill="#f7b765"/>
+    <text x="637" y="149" fill="#f7b765" font-size="13" font-weight="700">162.6</text>
+    <text x="317" y="181" fill="#b3c2d8" font-size="12">runout.mujoco</text>
+    <rect x="317" y="189" width="4.88" height="12" rx="2" fill="#61e8c1"/>
+    <text x="332" y="200" fill="#61e8c1" font-size="13" font-weight="700">2.56</text>
+    <text x="317" y="226" fill="#b3c2d8" font-size="11">RTX PRO 6000 Blackwell · values from the benchmark below</text>
+  </g>
+</svg>

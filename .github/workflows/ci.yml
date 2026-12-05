@@ -13,8 +13,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ruff
+      - run: ruff check --select F,E9 src/ tests/ examples/
+      - run: >-
+          ruff check --select F,E9,B,UP,I
+          src/runout/types.py src/runout/schemas.py src/runout/findings.py
+          src/runout/escape.py src/runout/helical.py src/runout/gradients.py
+          src/runout/mcp_server.py src/runout/report_html.py
+
+  typecheck:
+    name: Typecheck (mypy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install mypy numpy scipy
+      - run: test -f src/runout/py.typed
+      # Read imported signatures without reporting errors outside the checked modules.
+      - run: >-
+          mypy --ignore-missing-imports
+          src/runout/types.py src/runout/schemas.py src/runout/findings.py
+          src/runout/escape.py src/runout/helical.py src/runout/gradients.py
+          src/runout/mcp_server.py src/runout/report_html.py
+          --follow-imports=silent
+
   build-dist:
     name: Build & Verify Wheel
+    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,11 +57,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Lint (ruff)
-        run: |
-          python -m pip install --upgrade pip ruff
-          ruff check --select F,E9 src/ tests/ examples/
 
       - name: Build sdist and wheel
         run: |

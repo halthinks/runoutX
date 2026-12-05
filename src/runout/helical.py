@@ -252,7 +252,7 @@ def _certify(parts, moving, placed, motion, base, clearance, tol, budget, geomet
             children.extend(((a, m), (m, b)))
         if children:
             ds = sample([(a + b) / 2 for a, b in children])
-            for (a, b), d in zip(children, ds):
+            for (a, b), d in zip(children, ds, strict=True):
                 interval(a, b, d)
     return result("blocked" if blocker is not None else "pass")
 

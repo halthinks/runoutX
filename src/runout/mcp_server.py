@@ -182,7 +182,7 @@ def _run_tool(name: str, args: dict) -> dict:
 
         pairs = list(itertools.combinations(parts.values(), 2))
         rows = [{"part_a": a.name, "part_b": b.name, **_distance_row(r, required)}
-                for (a, b), r in zip(pairs, pair_distance_batch_gpu(pairs))]
+                for (a, b), r in zip(pairs, pair_distance_batch_gpu(pairs), strict=True)]
         return {**payload, "passed": all(row["passed"] for row in rows), "pairs": rows,
                 "min_clearance_required_mm": required,
                 "min_clearance_mm": min(row["signed_clearance_mm"] for row in rows)}
@@ -190,11 +190,11 @@ def _run_tool(name: str, args: dict) -> dict:
     # The only remaining registered tool is swept.
     from .swept import check_removable_gpu
 
-    result = check_removable_gpu(parts, args["moving"], args["outward"], travel_mm=args["travel_mm"],
-                                 min_clearance_mm=required, device=device)
-    if result.status == "checker_error":
-        raise ValueError(result.note or "Swept check could not run")
-    return {**payload, **result.to_dict(), "travel_requested_mm": args["travel_mm"],
+    swept = check_removable_gpu(parts, args["moving"], args["outward"], travel_mm=args["travel_mm"],
+                                min_clearance_mm=required, device=device)
+    if swept.status == "checker_error":
+        raise ValueError(swept.note or "Swept check could not run")
+    return {**payload, **swept.to_dict(), "travel_requested_mm": args["travel_mm"],
             "min_clearance_required_mm": required}
 
 
@@ -236,6 +236,7 @@ def handle_jsonrpc_message(msg: dict) -> dict | None:
     if not isinstance(params, dict):
         return _error(request_id, -32602, "Invalid params: expected an object")
 
+    result: dict[str, Any]
     if method == "initialize":
         from . import __version__
 
@@ -271,6 +272,7 @@ def serve_stdio() -> None:
     """Serve newline-delimited UTF-8 JSON-RPC until stdin closes."""
     out = sys.stdout
     for line in sys.stdin.buffer:
+        reply: dict | None
         try:
             msg = json.loads(line.decode("utf-8"), parse_constant=_reject_json_constant)
         except (UnicodeError, ValueError, RecursionError):

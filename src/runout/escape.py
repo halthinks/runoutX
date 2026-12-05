@@ -86,10 +86,10 @@ def find_escape_direction_gpu(
     preferred = [_unit_vec3(d) for d in prefer_directions]
     parts = _normalize_parts_map(parts, device=device)
     seen = set()
-    evidence = []
-    winner = None
+    evidence: list[EscapeCandidateResult] = []
+    winner: EscapeCandidateResult | None = None
 
-    def evaluate(d):
+    def evaluate(d: np.ndarray) -> bool:
         nonlocal winner
         d = _unit_vec3(d)
         key = tuple(np.round(d, 14))
@@ -109,14 +109,15 @@ def find_escape_direction_gpu(
         if step.status == "checker_error":
             raise ValueError(step.note)
         c = EscapeCandidateResult(
-            tuple(map(float, d)), step.passed, step.failure_t_mm, step.min_gap_mm, step.blocked_by
+            (float(d[0]), float(d[1]), float(d[2])),
+            step.passed, step.failure_t_mm, step.min_gap_mm, step.blocked_by
         )
         evidence.append(c)
         if c.passed and winner is None:
             winner = c
         return c.passed and stop_on_first_escape
 
-    def progress(c):
+    def progress(c: EscapeCandidateResult) -> float:
         return c.failure_t_mm if c.failure_t_mm is not None else -math.inf
 
     for d in (*preferred, *directions):
@@ -141,11 +142,11 @@ def find_escape_direction_gpu(
         bool(winner),
         winner.direction if winner else None,
         travel_mm,
-        selected.min_gap_mm,
+        selected.min_gap_mm if selected else None,
         len(evidence),
         (best.failure_t_mm or 0.0) if best else 0.0,
         best.direction if best else None,
-        None if winner else best.blocked_by,
+        best.blocked_by if best and not winner else None,
         evidence,
         (perf_counter() - start) * 1000,
     )

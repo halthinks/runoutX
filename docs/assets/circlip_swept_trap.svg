@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 258" width="760" height="258" role="img" aria-labelledby="title desc">
+  <title id="title">Continuous withdrawal detects a thin circlip trap</title>
+  <desc id="desc">A shaft flange is clear of a circlip at both sampled endpoints, but it crosses the circlip between them. A continuous check detects the first contact along the withdrawal path.</desc>
+  <defs>
+    <pattern id="blocked" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <rect width="7" height="7" fill="#6b383b"/>
+      <path d="M0 0V7" stroke="#f78780" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect width="760" height="258" rx="16" fill="#0e192a"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="26" y="36" fill="#f1f6ff" font-size="21" font-weight="700">Circlip trap · continuous withdrawal</text>
+    <text x="26" y="60" fill="#b3c2d8" font-size="13">Clear endpoints do not guarantee a clear path.</text>
+    <rect x="26" y="81" width="708" height="100" rx="9" fill="#142439" stroke="#2e4662"/>
+    <path d="M56 94H704M56 168H704" stroke="#506882" stroke-width="5" stroke-linecap="round"/>
+    <path d="M56 131H704" stroke="#506882" stroke-dasharray="4 6"/>
+    <path d="M92 125H149V110H167V125H220V138H167V152H149V138H92Z"
+          fill="#15554f" stroke="#61e8c1" stroke-width="2"/>
+    <path d="M542 125H599V110H617V125H670V138H617V152H599V138H542Z"
+          fill="#15554f" fill-opacity=".28" stroke="#61e8c1" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="M375 96H385V119H375ZM375 143H385V166H375Z" fill="#f78780"/>
+    <path d="M241 131H517M509 125L517 131L509 137" fill="none" stroke="#d4dfef" stroke-width="1.6"/>
+    <text x="397" y="111" fill="#ffc0b7" font-size="12">Circlip</text>
+    <path d="M158 186V207M608 186V207" stroke="#61e8c1" stroke-width="2"/>
+    <path d="M158 199H608" stroke="#506882" stroke-width="2"/>
+    <rect x="366" y="193" width="28" height="12" rx="3" fill="url(#blocked)"/>
+    <text x="158" y="231" fill="#61e8c1" font-size="12" text-anchor="middle">Start · clear</text>
+    <text x="380" y="231" fill="#ffc0b7" font-size="12" font-weight="700" text-anchor="middle">Blocked during travel</text>
+    <text x="608" y="231" fill="#61e8c1" font-size="12" text-anchor="middle">End · clear</text>
+  </g>
+</svg>
