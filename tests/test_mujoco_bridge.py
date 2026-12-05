@@ -5,6 +5,7 @@ import importlib.util
 import inspect
 import json
 import math
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -517,6 +518,52 @@ def test_mesh_frame_inverse_fp64_exactness() -> None:
         assert np.linalg.norm(R_rec - R_raw) < 1.0e-13
         assert np.linalg.norm(p_rec - p_raw) < 1.0e-13
         assert np.linalg.norm(x_world_rec - x_world_true) < 1.0e-13
+
+
+def test_mujoco_facade_does_not_import_optional_backends() -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", """
+import sys
+
+optional = {'mujoco', 'mujoco_warp', 'manifold3d', 'nanocct', 'OCP'}
+attempted = set()
+
+class OptionalImportProbe:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in optional:
+            attempted.add(fullname)
+        return None
+
+sys.meta_path.insert(0, OptionalImportProbe())
+import runout
+assert 'runout.mujoco' not in sys.modules
+import runout.mujoco
+assert not attempted, attempted
+assert not optional.intersection(sys.modules)
+"""],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_legacy_mujoco_patch_reaches_bridge_diagnostics(monkeypatch: pytest.MonkeyPatch) -> None:
+    bridge = object.__new__(rm.RunoutMjWarpBridge)
+    bridge._pairs = []
+    data = SimpleNamespace(nworld=1, naconmax=0, nacon=np.array([1]))
+
+    def fail_inspection(*args, **kwargs):
+        raise RuntimeError("patched contact inspection")
+
+    stats = bridge.inspect_contacts(data)
+    assert stats.total_contacts == 0
+    assert stats.nacon_overflow is True
+    with monkeypatch.context() as patch:
+        patch.setattr(rm, "inspect_contacts", fail_inspection)
+        with pytest.raises(RuntimeError, match="patched contact inspection"):
+            bridge.inspect_contacts(data)
+    np.testing.assert_array_equal(bridge.inspect_contacts(data).contacts_per_world, [0])
 
 
 @_SKIP_NO_WARP
