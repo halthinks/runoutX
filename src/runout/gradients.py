@@ -153,7 +153,7 @@ def pair_clearance_gradient_gpu(
         Ta, Tb, np.zeros(3), max_coord_a_mm=scale_a, max_coord_b_mm=scale_b
     )
     ia, ib, p, q = _witness(part_a, part_b, rotation, translation, r.min_distance_mm)
-    p, q = _apply_transform_points(Tb, [p, q])
+    p, q = _apply_transform_points(Tb, np.asarray([p, q]))
     d = float(np.linalg.norm(p - q))
     if abs(d - r.min_distance_mm) >= 1.0e-9:
         raise ArithmeticError("witness distance inconsistent with exact pair query")

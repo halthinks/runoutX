@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 258" width="760" height="258" role="img" aria-labelledby="title desc">
+  <title id="title">Cooling nozzle wall-thickness heatmap</title>
+  <desc id="desc">An illustrative cutaway highlights a thin ligament beside a cooling passage. Inward-normal rays measure wall thickness across solid material, not through exterior air.</desc>
+  <defs>
+    <clipPath id="wall">
+      <path d="M42 100C137 100 192 121 247 121C307 121 360 96 450 83V115C361 125 314 151 247 151C197 151 137 133 42 133Z
+               M42 169C137 169 197 151 247 151C314 151 361 177 450 187V219C360 206 307 181 247 181C192 181 137 202 42 202Z"/>
+    </clipPath>
+    <linearGradient id="thickness">
+      <stop offset="0" stop-color="#47a9dc"/>
+      <stop offset=".44" stop-color="#4cdbb6"/>
+      <stop offset=".72" stop-color="#fac26e"/>
+      <stop offset="1" stop-color="#f6766f"/>
+    </linearGradient>
+    <pattern id="grid" width="15" height="15" patternUnits="userSpaceOnUse">
+      <path d="M15 0H0V15" fill="none" stroke="#0e192a" stroke-opacity=".22"/>
+    </pattern>
+    <radialGradient id="hot">
+      <stop offset="0" stop-color="#f6766f"/>
+      <stop offset=".50" stop-color="#fac26e"/>
+      <stop offset="1" stop-color="#fac26e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="760" height="258" rx="16" fill="#0e192a"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="26" y="36" fill="#f1f6ff" font-size="21" font-weight="700">Cooling nozzle · wall-thickness scan</text>
+    <text x="26" y="60" fill="#b3c2d8" font-size="13">Illustrative cutaway · inward-normal sampling</text>
+    <g clip-path="url(#wall)">
+      <rect x="40" y="80" width="416" height="142" fill="#47a9dc"/>
+      <ellipse cx="226" cy="143" rx="150" ry="69" fill="#4cdbb6"/>
+      <ellipse cx="316" cy="130" rx="86" ry="42" fill="url(#hot)"/>
+      <rect x="40" y="80" width="416" height="142" fill="url(#grid)"/>
+      <path d="M46 117C135 117 195 137 247 137C312 137 362 111 449 99" stroke="#0e192a" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M46 185C135 185 195 165 247 165C312 165 362 191 449 203" stroke="#0e192a" opacity=".8" stroke-width="5" fill="none" stroke-linecap="round"/>
+    </g>
+    <path d="M316 132L365 154H488" fill="none" stroke="#fff0ba" stroke-width="1.4"/>
+    <circle cx="316" cy="132" r="4" fill="#fff0ba" stroke="#0e192a"/>
+    <text x="504" y="158" fill="#fff0ba" font-size="13" font-weight="700">Thin wall beside passage</text>
+    <path d="M102 103v9m-3-3 3 3 3-3m63 5v9m-3-3 3 3 3-3" fill="none" stroke="#0e192a" stroke-width="1.5"/>
+    <text x="504" y="188" fill="#b3c2d8" font-size="12">Relative wall thickness</text>
+    <rect x="504" y="197" width="220" height="10" rx="4" fill="url(#thickness)"/>
+    <text x="504" y="225" fill="#b3c2d8" font-size="11">Thicker</text>
+    <text x="724" y="225" fill="#b3c2d8" font-size="11" text-anchor="end">Thinner</text>
+  </g>
+</svg>

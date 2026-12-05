@@ -15,7 +15,12 @@ from typing import Any
 
 from . import __version__
 from .schemas import validate_schema_payload
-from .types import AssemblyGeometryResult, PairDistanceResult, SequenceStepResult, WallThicknessResult
+from .types import (
+    AssemblyGeometryResult,
+    PairDistanceResult,
+    SequenceStepResult,
+    WallThicknessResult,
+)
 
 SCHEMA_FINDING_BUNDLE = "runout/engineering-finding-bundle/v1"
 TERMINAL_STATES = ("accepted", "repair_possible", "unsatisfiable", "capability_unavailable")

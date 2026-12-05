@@ -25,6 +25,9 @@ from .helical import (
 )
 from .mesh_io import (
     export_overlap_stl,
+    load_3mf,
+    load_glb,
+    load_mesh,
     load_obj,
     load_part_from_file,
     load_stl,
@@ -36,17 +39,17 @@ from .runtime import fp64_precision_self_test, resolve_device, warp_available
 from .step_io import extract_step_surface_mesh
 from .swept import check_assembly_sequence_gpu, check_removable_gpu
 from .types import (
+    DEFAULT_CREASE_ANGLE_DEG,
+    DEFAULT_WALL_OPENING_MAX_DEG,
+    OVERLAP_TOL_MM3,
+    PRECISION_PRESETS,
     AssemblyGeometryResult,
     AssemblySequenceResult,
     BoltCircleSpec,
     CoaxialBoreSpec,
     CoaxialityResult,
-    DEFAULT_CREASE_ANGLE_DEG,
-    DEFAULT_WALL_OPENING_MAX_DEG,
     KeepOutCheckResult,
     KeepOutSpec,
-    OVERLAP_TOL_MM3,
-    PRECISION_PRESETS,
     PairDistanceResult,
     PairGeometryResult,
     PrecisionPreset,
@@ -91,6 +94,9 @@ __all__ = [
     "export_overlap_stl",
     "load_stl",
     "load_obj",
+    "load_3mf",
+    "load_glb",
+    "load_mesh",
     "write_binary_stl",
     "load_part_from_file",
     "pair_distance_gpu",

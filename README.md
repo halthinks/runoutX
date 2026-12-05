@@ -1,8 +1,12 @@
-# runout
+# runoutX
+
+> **Offline federated fork.** `halthinks/runoutX` is the self-contained offline fork of
+> `Axial-Compute/runout`. Geometry checks, MCP, and reports make no external runtime
+> network calls. Install from a local wheelhouse when the runner is offline.
 
 Fast, double-precision GPU geometry verification for CAD assemblies, built on [NVIDIA Warp](https://github.com/NVIDIA/warp).
 
-Load `.stl`, `.obj`, or `.step` parts directly via Python or the CLI to check:
+Load `.stl`, `.obj`, `.3mf`, `.glb`, `.gltf`, or `.step` parts via Python or the CLI to check:
 
 - **Static fit** — exact clearances, clashes, and 3D overlap volume across thousands of parts
 - **Disassembly** — continuous swept withdrawal proofs that catch thin circlips and shims without step-size tunneling
@@ -17,9 +21,10 @@ Runs on CUDA GPUs, with Warp CPU and pure-NumPy fallbacks for laptops and CI.
 Requires Python `>= 3.10` (`runout[mujoco]` requires `>= 3.11`; `runout[step]` installs `nanocct` wheels on Python `3.12`).
 
 ```bash
-pip install runout                          # Core (CUDA + CPU/NumPy fallback, STL/OBJ)
+pip install runout                          # Core (CUDA + CPU/NumPy fallback, triangle mesh I/O)
 pip install "runout[boolean]"               # Exact 3D clash volume (mm^3) & STL export (manifold3d)
 pip install "runout[step]"                  # Direct .step/.stp loading via OpenCASCADE 8 (nanocct)
+pip install "runout[ocp]"                   # OCP fallback for STEP when nanocct is unavailable
 pip install "runout[mujoco]"                # Zero-copy MuJoCo Warp >= 4.0 contact bridge
 pip install "runout[boolean,step,mujoco]"   # Everything
 ```
@@ -75,6 +80,83 @@ runout wall nozzle.stl --min-wall 1.2 --samples 1000000 --json
 | `verify` | Run a declarative multi-gate JSON manifest (`static`, `sequence`, `poses`, `wall`) |
 | `convert` | Convert `.step`/`.stp`, `.obj`, or ASCII `.stl` to binary `.stl` |
 
+### Single-file multi-body STEP assemblies
+
+Use `check_step_assembly_geometry_gpu` to check a STEP assembly against fixtures
+or keep-outs. A single STEP path is loaded as one compound part; set
+`check_single_component=False` when disconnected bodies are intentional.
+
+```python
+result = runout.check_step_assembly_geometry_gpu(
+    {"assembly": "assembly.step", "fixture": "fixture.step"},
+    min_clearance_mm=0.1, check_single_component=False,
+    compute_overlap_volume=False, device="numpy",
+)
+```
+
+For **internal** body-to-body clearances, split the STEP into individual B-Rep
+solids with placements preserved and pass each body as a named part. The API
+accepts separate STEP sources or `(vertices, triangles)` meshes and does not
+implicitly split a compound. STEP uses `nanocct` when available; install the
+OpenCASCADE fallback with `pip install runout[ocp]`.
+
+### 3MF and glTF triangle meshes
+
+The new loaders use only the Python standard library and NumPy (no additional
+packages). All return `(vertices, triangles)` as FP64 coordinates and int32
+indices. `load_3mf` applies build-item transforms and converts the declared unit
+to millimeters. `load_glb` bakes scene node transforms from GLB 2.0 or a `.gltf`
+with embedded base64 buffers. It preserves source units by default; use
+`scale=1000.0` or `unit_scale_mm=True` for meters to millimeters. External glTF
+buffers are not read.
+
+```python
+vertices_mm, triangles = runout.load_3mf("printed.3mf")
+vertices_raw, triangles = runout.load_glb("fixture.glb")
+vertices_mm, triangles = runout.load_mesh("fixture.gltf", scale=1000.0)
+```
+
+`load_mesh` dispatches by extension, including STL and OBJ. The millimeter-based
+`load_part_from_file` (also used by the CLI) converts glTF meters automatically.
+
+### Wave R4: escape, helical removal, and gradients
+
+- `find_escape_direction_gpu` tries candidate directions and verifies each withdrawal continuously, reporting the best blocked direction if none escapes.
+- `check_helical_removable_gpu` checks coupled rotation and translation; a clear result requires certifying the motion between samples.
+- `pair_clearance_gradient_gpu` returns local translation and rotation derivatives of pair clearance at the closest witness. Check the result's degeneracy flag before using the gradient near contact or penetration.
+
+![Shaft flange hits a thin circlip between two clear poses](docs/assets/circlip_swept_trap.svg)
+
+![Cooling nozzle cutaway colored by relative wall thickness](docs/assets/nozzle_wall_heatmap.svg)
+
+### Wave R5: offline MCP, HTML reports, and wheelhouses
+
+`runout-mcp` is a standalone MCP server over stdio with no MCP SDK, HTTP listener,
+or hosted service. Configure your client to start `runout-mcp` locally; its tools
+run against local STL/OBJ files. Render a `verify` JSON result (pass or fail) as a
+standalone HTML clash report with embedded styling:
+
+```bash
+runout verify --device numpy --json manifest.json > result.json
+python -m runout.report_html result.json report.html
+```
+
+On a connected machine, prepare a wheelhouse for the target Python, OS, and
+architecture. Include any optional extras you need and, for a source checkout,
+the build requirement (`setuptools>=77`). Then transfer the wheelhouse and
+install without an index:
+
+```bash
+# From the checkout, on a connected machine:
+python -m pip wheel --wheel-dir wheelhouse . "setuptools>=77"
+# From the checkout, on the offline runner:
+python -m pip install --no-index --find-links ./wheelhouse .
+```
+
+The composite GitHub Action accepts `wheelhouse: ./wheelhouse` to use the same
+index-free install. On an air-gapped runner, pre-cache Python 3.12 and the action
+sources; `wheelhouse` controls the pip install, not GitHub's runner provisioning.
+
 ### MuJoCo Warp Contact
 
 Drop-in zero-copy narrowphase callback for unmodified `mujoco_warp >= 4.0` (`wp.ScopedCapture()` safe):
@@ -102,6 +184,8 @@ stats = inspect_contacts(mjw_data, bridge, managed_only=True)
 ## GPU Benchmarks
 
 Measured on **NVIDIA RTX PRO 6000 Blackwell** (`95 GB`, `sm_120`, CUDA 13.4) and bare-metal **NVIDIA RTX 5090** (CUDA 13.4) vs. **Coal 3.0.3** (`1T` / `28-thread` i7-14700K), **Embree 4**, **OpenCASCADE 8**, and **MuJoCo Warp 4.1.0 GPU SDF**.
+
+![Spline contact comparison showing median CAD overlap for hardened GPU SDF and Runout](docs/assets/splined_clearance_comparison.svg)
 
 **MuJoCo Warp 4.1.0 exact-CAD insertion (`41,122`-tri splined titanium housing + shaft, `0.50 mm` circlip stop — same RTX PRO 6000 GPU):**
 

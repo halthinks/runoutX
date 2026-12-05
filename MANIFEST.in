@@ -4,4 +4,5 @@ recursive-include src *.typed *.json
 recursive-include tests *.py
 recursive-include benchmarks *.py *.md
 recursive-include examples *.py *.ipynb
+recursive-include docs/assets *.svg
 global-exclude __pycache__ *.py[cod] .DS_Store

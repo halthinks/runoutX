@@ -1,17 +1,24 @@
-"""Zero-dependency FP64 STL/OBJ mesh I/O and exact 3D boolean clash STL export."""
+"""FP64 triangle mesh I/O and exact 3D boolean clash STL export."""
 from __future__ import annotations
 
+import base64
+import json
 import math
 import re
 import struct
-from collections.abc import Sequence
+import xml.etree.ElementTree as ET
+import zipfile
+import zlib
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 import numpy as np
 
 from .mesh_utils import (
     _aabb_gap_f64,
+    _apply_transform_points,
     _lazy_manifold3d,
     _weld_points_tol_f32_exact,
     _weld_points_tol_fp64,
@@ -24,13 +31,17 @@ __all__ = [
     "SUPPORTED_MESH_SUFFIXES",
     "load_stl",
     "load_obj",
+    "load_3mf",
+    "load_glb",
+    "load_mesh",
     "write_binary_stl",
     "load_part_from_file",
     "overlap_mesh_fp64",
     "export_overlap_stl",
 ]
 
-SUPPORTED_MESH_SUFFIXES: tuple[str, ...] = (".step", ".stp", ".stl", ".obj")
+_TRIANGLE_MESH_SUFFIXES = (".stl", ".obj", ".3mf", ".glb", ".gltf")
+SUPPORTED_MESH_SUFFIXES: tuple[str, ...] = (".step", ".stp", *_TRIANGLE_MESH_SUFFIXES)
 
 _BINARY_STL_DTYPE = np.dtype(
     [
@@ -518,6 +529,438 @@ def load_obj(
     return _weld_and_clean_mesh_fp64(raw_verts, raw_tris, weld_tol_mm=weld_tol_mm)
 
 
+# Bound both container expansion and scene instancing before allocating output arrays.
+_MAX_CONTAINER_BYTES = 128 * 1024**2
+_MAX_3MF_MEMBER_BYTES = 64 * 1024**2
+_MAX_3MF_MEMBERS = 4096
+_MAX_MESH_ROWS = 6_000_000  # independently for vertices and triangles
+_3MF_CORE = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+_3MF_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"
+_3MF_MODEL_REL = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
+_3MF_UNIT_MM = {
+    "micrometer": 0.001, "millimeter": 1.0, "centimeter": 10.0,
+    "inch": 25.4, "foot": 304.8, "meter": 1000.0,
+}
+
+
+def _mesh_file(path: str | Path) -> Path:
+    file = Path(path)
+    if not file.is_file():
+        raise ValueError(f"Mesh file not found: {file}")
+    if file.stat().st_size > _MAX_CONTAINER_BYTES:
+        raise ValueError("Mesh file exceeds the 128 MiB input limit")
+    return file
+
+
+def _mesh_scale(scale: float) -> float:
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError("scale must be finite and positive")
+    return float(scale)
+
+
+class _MeshInstances:
+    def __init__(self, scale: float) -> None:
+        self.scale = _mesh_scale(scale)
+        self.vertices: list[np.ndarray] = []
+        self.triangles: list[np.ndarray] = []
+        self.n_vertices = self.n_triangles = 0
+
+    def append(self, verts: np.ndarray, tris: np.ndarray, transform: np.ndarray) -> None:
+        next_vertices = self.n_vertices + len(verts)
+        next_triangles = self.n_triangles + len(tris)
+        if max(next_vertices, next_triangles) > _MAX_MESH_ROWS:
+            raise ValueError("Mesh exceeds the vertex or triangle limit after instancing")
+        with np.errstate(over="ignore", invalid="ignore"):
+            coords = _apply_transform_points(transform, verts)
+            if self.scale != 1.0:
+                coords = coords * self.scale
+        if not np.isfinite(coords).all():
+            raise ValueError("Mesh contains non-finite transformed coordinates")
+        # A mirrored instance needs opposite winding to preserve its outward faces.
+        if np.linalg.slogdet(transform[:3, :3])[0] < 0:
+            tris = tris[:, [0, 2, 1]]
+        self.vertices.append(coords)
+        self.triangles.append(tris.astype(np.int32, copy=False) + self.n_vertices)
+        self.n_vertices, self.n_triangles = next_vertices, next_triangles
+
+    def merge(self) -> tuple[np.ndarray, np.ndarray]:
+        if not self.triangles:
+            raise ValueError("Mesh contains no triangle instances")
+        return np.concatenate(self.vertices), np.concatenate(self.triangles)
+
+
+class _NoDtdTreeBuilder(ET.TreeBuilder):
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise ValueError("3MF XML must not contain a DTD")
+
+
+def _3mf_xml(archive: zipfile.ZipFile, name: str) -> ET.Element:
+    if archive.getinfo(name).compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        raise ValueError("Unsupported 3MF ZIP compression method")
+    with archive.open(name) as stream:
+        data = stream.read(_MAX_3MF_MEMBER_BYTES + 1)
+    if len(data) > _MAX_3MF_MEMBER_BYTES:
+        raise ValueError("3MF model member exceeds the decompression limit")
+    return ET.fromstring(data, parser=ET.XMLParser(target=_NoDtdTreeBuilder()))
+
+
+def _3mf_root(archive: zipfile.ZipFile) -> ET.Element:
+    members = archive.infolist()
+    names = {member.filename for member in members}
+    if len(members) > _MAX_3MF_MEMBERS or len(members) != len(names):
+        raise ValueError("3MF archive has too many or duplicate members")
+    if sum(member.file_size for member in members) > _MAX_CONTAINER_BYTES:
+        raise ValueError("3MF archive exceeds the total decompression limit")
+    for member in members:
+        if (member.file_size > _MAX_3MF_MEMBER_BYTES
+                or (member.file_size >= 1024**2 and member.file_size > 1000 * member.compress_size)):
+            raise ValueError("3MF archive exceeds the member size or compression-ratio limit")
+
+    model = "3D/3dmodel.model"
+    if "_rels/.rels" in names:
+        rels = _3mf_xml(archive, "_rels/.rels")
+        targets = [rel for rel in rels.findall(_3MF_REL) if rel.get("Type") == _3MF_MODEL_REL]
+        if len(targets) != 1 or targets[0].get("TargetMode", "Internal") != "Internal":
+            raise ValueError("3MF package must identify one internal model relationship")
+        model = unquote(targets[0].attrib["Target"]).removeprefix("/")
+        if any(c in model for c in ("\\", ":", "?", "#")) or any(
+            part in ("", ".", "..") for part in model.split("/")
+        ):
+            raise ValueError("Invalid 3MF model relationship target")
+    return _3mf_xml(archive, model)
+
+
+def _3mf_mesh(mesh: ET.Element, ns: str) -> tuple[np.ndarray, np.ndarray]:
+    vertices = mesh.findall(f"{ns}vertices/{ns}vertex")
+    faces = mesh.findall(f"{ns}triangles/{ns}triangle")
+    if not vertices or not faces:
+        raise ValueError("3MF mesh requires vertices and triangles")
+    verts = np.array([[float(v.attrib[axis]) for axis in ("x", "y", "z")] for v in vertices], dtype=np.float64)
+    indices = [[int(t.attrib[key]) for key in ("v1", "v2", "v3")] for t in faces]
+    if any(not 0 <= i < len(verts) for tri in indices for i in tri):
+        raise ValueError("3MF triangle index out of bounds")
+    return verts, np.array(indices, dtype=np.int32)
+
+
+def load_3mf(path: str | Path, *, scale: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+    """Read 3MF mesh build items as one FP64 mesh in millimeters, then apply ``scale``.
+
+    Only local mesh objects and their affine build transforms are supported; a
+    build referencing component objects or requiring an extension is rejected.
+    ZIP members are never extracted. Invalid or missing files raise ``ValueError``.
+    """
+    try:
+        with zipfile.ZipFile(_mesh_file(path)) as archive:
+            root = _3mf_root(archive)
+        if root.tag not in ("model", f"{_3MF_CORE}model"):
+            raise ValueError("Expected a 3MF model element")
+        if root.get("requiredextensions", "").strip():
+            raise ValueError("Required 3MF extensions are not supported")
+        ns = _3MF_CORE if root.tag.startswith("{") else ""
+        units = _3MF_UNIT_MM[root.get("unit", "millimeter")]
+        merged = _MeshInstances(units * _mesh_scale(scale))
+        objects: dict[int, ET.Element] = {}
+        for obj in root.findall(f"{ns}resources/{ns}object"):
+            oid = int(obj.attrib["id"])
+            if oid <= 0 or oid in objects:
+                raise ValueError("Invalid or duplicate 3MF object ID")
+            objects[oid] = obj
+        meshes: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+        for item in root.findall(f"{ns}build/{ns}item"):
+            oid = int(item.attrib["objectid"])
+            if oid not in meshes:
+                mesh = objects[oid].find(f"{ns}mesh")
+                if mesh is None:
+                    raise ValueError(f"3MF build object {oid} is not a mesh")
+                meshes[oid] = _3mf_mesh(mesh, ns)
+            transform = np.eye(4)
+            if (text := item.get("transform")) is not None:
+                values = [float(v) for v in text.split()]
+                if len(values) != 12 or not all(map(math.isfinite, values)):
+                    raise ValueError("3MF transform must contain exactly 12 finite numbers")
+                # 3MF stores four rows of three values (row-vector convention).
+                transform[:3, :] = np.asarray(values).reshape(4, 3).T
+            merged.append(*meshes[oid], transform)
+        return merged.merge()
+    except (ValueError, LookupError, OSError, EOFError, RuntimeError, zipfile.BadZipFile, ET.ParseError, zlib.error) as exc:
+        raise ValueError(f"Invalid 3MF: {exc}") from exc
+
+
+def _glb_chunks(data: bytes) -> tuple[memoryview, memoryview | None]:
+    if len(data) < 20 or struct.unpack_from("<4sII", data) != (b"glTF", 2, len(data)):
+        raise ValueError("Invalid GLB magic, version or file length")
+    chunks = memoryview(data)
+    document = binary = None
+    offset = 12
+    while offset < len(data):
+        if len(data) - offset < 8:
+            raise ValueError("Truncated GLB chunk header")
+        size, kind = struct.unpack_from("<I4s", data, offset)
+        start, end = offset + 8, offset + 8 + size
+        if size % 4 or end > len(data):
+            raise ValueError("Invalid GLB chunk length or alignment")
+        if offset == 12 and kind == b"JSON":
+            document = chunks[start:end]
+        elif offset == 12 or kind == b"JSON":
+            raise ValueError("GLB must start with exactly one JSON chunk")
+        elif kind == b"BIN\x00":
+            if document is None or start != 28 + len(document):
+                raise ValueError("GLB BIN chunk must be second")
+            binary = chunks[start:end]
+        offset = end
+    if document is None:
+        raise ValueError("Missing GLB JSON chunk")
+    return document, binary
+
+
+def _gltf_object(value: Any, label: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"glTF {label} must be an object")
+    return value
+
+
+def _gltf_list(value: Any, label: str) -> list[Any]:
+    if not isinstance(value, list):
+        raise ValueError(f"glTF {label} must be an array")
+    return value
+
+
+def _gltf_int(value: Any, label: str, *, minimum: int = 0, maximum: int = 0xFFFFFFFF) -> int:
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"glTF {label} must be an integer in [{minimum}, {maximum}]")
+    return value
+
+
+def _gltf_index(value: Any, items: Sequence[Any], label: str) -> int:
+    return _gltf_int(value, label, maximum=len(items) - 1)
+
+
+def _gltf_vector(value: Any, size: int, label: str) -> np.ndarray:
+    if (not isinstance(value, list) or len(value) != size
+            or any(type(v) not in (int, float) or not math.isfinite(v) for v in value)):
+        raise ValueError(f"glTF {label} must contain {size} finite numbers")
+    return np.asarray(value, dtype=np.float64)
+
+
+def _gltf_buffers(doc: dict[str, Any], binary: memoryview | None) -> list[memoryview]:
+    buffers = []
+    for i, entry in enumerate(_gltf_list(doc.get("buffers"), "buffers")):
+        buf = _gltf_object(entry, "buffer")
+        size = _gltf_int(buf.get("byteLength"), "buffer byteLength", minimum=1)
+        if "uri" not in buf:
+            if i != 0 or binary is None or not size <= len(binary) <= size + 3:
+                raise ValueError("Missing or mis-sized GLB BIN buffer")
+            if any(binary[size:]):
+                raise ValueError("GLB BIN padding must be zero")
+            data = binary[:size]
+        else:
+            uri = buf["uri"]
+            if not isinstance(uri, str) or not uri.startswith(
+                ("data:application/octet-stream;base64,", "data:application/gltf-buffer;base64,")
+            ):
+                raise ValueError("glTF buffers must be embedded base64 data (external URIs are not read)")
+            data = memoryview(base64.b64decode(uri.split(",", 1)[1], validate=True))
+            if len(data) != size:
+                raise ValueError("glTF embedded buffer size does not match its byteLength")
+        buffers.append(data)
+    return buffers
+
+
+def _gltf_accessor(
+    doc: dict[str, Any], buffers: list[memoryview], index: Any, *, position: bool,
+) -> np.ndarray:
+    accessors = _gltf_list(doc.get("accessors"), "accessors")
+    acc = _gltf_object(accessors[_gltf_index(index, accessors, "accessor index")], "accessor")
+    component = _gltf_int(acc.get("componentType"), "accessor componentType")
+    formats = {5126: "<f4"} if position else {5121: "u1", 5123: "<u2", 5125: "<u4"}
+    if ("sparse" in acc or acc.get("normalized", False) is not False
+            or acc.get("type") != ("VEC3" if position else "SCALAR") or component not in formats):
+        raise ValueError("Unsupported glTF POSITION or index accessor")
+    dtype = np.dtype(formats[component])
+    count = _gltf_int(acc.get("count"), "accessor count", minimum=1,
+                      maximum=_MAX_MESH_ROWS if position else 3 * _MAX_MESH_ROWS)
+    views = _gltf_list(doc.get("bufferViews"), "bufferViews")
+    view_i = _gltf_index(acc.get("bufferView"), views, "bufferView index")
+    view = _gltf_object(views[view_i], "bufferView")
+    buffer = buffers[_gltf_index(view.get("buffer"), buffers, "buffer index")]
+    view_start = _gltf_int(view.get("byteOffset", 0), "bufferView byteOffset")
+    view_size = _gltf_int(view.get("byteLength"), "bufferView byteLength", minimum=1)
+    acc_start = _gltf_int(acc.get("byteOffset", 0), "accessor byteOffset")
+    width = 3 if position else 1
+    packed = width * dtype.itemsize
+    stride = _gltf_int(view.get("byteStride", packed), "bufferView byteStride", minimum=packed, maximum=252)
+    start = view_start + acc_start
+    if (view_start + view_size > len(buffer) or acc_start + (count - 1) * stride + packed > view_size
+            or start % dtype.itemsize or acc_start % dtype.itemsize or stride % dtype.itemsize
+            or (not position and "byteStride" in view)):
+        raise ValueError("glTF accessor exceeds its buffer view or has invalid alignment/stride")
+    return np.ndarray((count, width), dtype=dtype, buffer=buffer, offset=start, strides=(stride, dtype.itemsize))
+
+
+def _gltf_transform(node: dict[str, Any]) -> np.ndarray:
+    if "matrix" in node:
+        if any(k in node for k in ("translation", "rotation", "scale")):
+            raise ValueError("glTF node cannot specify both matrix and TRS")
+        mat = _gltf_vector(node["matrix"], 16, "node matrix").reshape(4, 4).T
+        if not np.array_equal(mat[3], [0, 0, 0, 1]):
+            raise ValueError("glTF node matrix must be affine")
+        return mat
+    mat = np.eye(4)
+    mat[:3, 3] = _gltf_vector(node.get("translation", [0, 0, 0]), 3, "node translation")
+    scale = _gltf_vector(node.get("scale", [1, 1, 1]), 3, "node scale")
+    q = _gltf_vector(node.get("rotation", [0, 0, 0, 1]), 4, "node rotation")
+    norm = math.hypot(*q)
+    if not math.isclose(norm, 1.0, rel_tol=1e-3):
+        raise ValueError("glTF node rotation must be a unit quaternion")
+    x, y, z, w = q / norm
+    mat[:3, :3] = np.array([
+        [1 - 2*(y*y + z*z), 2*(x*y - z*w), 2*(x*z + y*w)],
+        [2*(x*y + z*w), 1 - 2*(x*x + z*z), 2*(y*z - x*w)],
+        [2*(x*z - y*w), 2*(y*z + x*w), 1 - 2*(x*x + y*y)],
+    ]) * scale  # column scaling: T @ R @ S
+    return mat
+
+
+def _gltf_instances(doc: dict[str, Any], meshes: list[Any]) -> Iterator[tuple[int, np.ndarray]]:
+    nodes = [_gltf_object(n, "node") for n in _gltf_list(doc.get("nodes", []), "nodes")]
+    children = [
+        [_gltf_index(i, nodes, "child node index") for i in _gltf_list(n.get("children", []), "children")]
+        for n in nodes
+    ]
+    child_ids: set[int] = set()
+    for row in children:
+        for child in row:
+            if child in child_ids:
+                raise ValueError("glTF node has multiple parents or duplicate child references")
+            child_ids.add(child)
+    roots = [i for i in range(len(nodes)) if i not in child_ids]
+    pending = roots.copy()
+    visited = 0
+    while pending:
+        visited += 1
+        pending.extend(children[pending.pop()])
+    if visited != len(nodes):
+        raise ValueError("glTF node hierarchy contains a cycle")
+
+    if "scenes" in doc or "scene" in doc:
+        scenes = _gltf_list(doc.get("scenes"), "scenes")
+        scene = _gltf_object(scenes[_gltf_index(doc.get("scene", 0), scenes, "scene index")], "scene")
+        roots = [_gltf_index(i, nodes, "scene root index") for i in _gltf_list(scene.get("nodes", []), "scene nodes")]
+        if len(set(roots)) != len(roots) or child_ids.intersection(roots):
+            raise ValueError("glTF scene entries must be distinct root nodes")
+    elif not nodes:
+        for i in range(len(meshes)):
+            yield i, np.eye(4)
+        return
+
+    identity = np.eye(4)
+    pending_world = [(i, identity) for i in reversed(roots)]
+    while pending_world:
+        i, parent = pending_world.pop()
+        node = nodes[i]
+        with np.errstate(over="ignore", invalid="ignore"):
+            world = parent @ _gltf_transform(node)
+        if not np.isfinite(world).all():
+            raise ValueError("glTF node hierarchy produces a non-finite world transform")
+        if "mesh" in node:
+            if "skin" in node:
+                raise ValueError("Skinned glTF meshes are not supported")
+            yield _gltf_index(node["mesh"], meshes, "mesh index"), world
+        pending_world.extend((child, world) for child in reversed(children[i]))
+
+
+def _gltf_invalid_constant(token: str) -> None:
+    raise ValueError(f"Invalid glTF JSON constant: {token}")
+
+
+def load_glb(
+    path: str | Path, *, scale: float = 1.0, unit_scale_mm: bool = False,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Read static triangles from GLB 2.0 or embedded-base64 glTF as an FP64 mesh.
+
+    Use the selected scene (or the first scene if unspecified), baking matrix
+    or TRS node transforms into positions. With no scene, use the root nodes
+    or, for a mesh-only document, every mesh once. External buffers, sparse or
+    compressed accessors, skins, morph targets, and non-triangle modes are
+    not supported. Animations are not evaluated.
+    Coordinates retain their source units by default; set ``scale=1000.0`` or
+    ``unit_scale_mm=True`` to convert meters to mm. The factors multiply if both
+    are supplied. Invalid or missing files raise ``ValueError``.
+    """
+    try:
+        merged = _MeshInstances(_mesh_scale(scale) * (1000.0 if unit_scale_mm else 1.0))
+        file = _mesh_file(path)
+        with file.open("rb") as stream:
+            raw = stream.read(_MAX_CONTAINER_BYTES + 1)
+        if len(raw) > _MAX_CONTAINER_BYTES:
+            raise ValueError("glTF file exceeds the input limit")
+        if raw.startswith(b"glTF") or file.suffix.lower() == ".glb":
+            document, binary = _glb_chunks(raw)
+            text = document.tobytes().decode("utf-8")
+        else:
+            text, binary = raw.decode("utf-8"), None
+        doc = _gltf_object(json.loads(text, parse_constant=_gltf_invalid_constant), "document")
+        asset = _gltf_object(doc.get("asset"), "asset")
+        if asset.get("version") != "2.0" or asset.get("minVersion", "2.0") != "2.0":
+            raise ValueError("Expected a glTF 2.0 asset")
+        if doc.get("extensionsRequired", []):
+            raise ValueError("Required glTF extensions are not supported")
+        buffers = _gltf_buffers(doc, binary)
+        meshes = _gltf_list(doc.get("meshes"), "meshes")
+        cache: dict[int, list[tuple[np.ndarray, np.ndarray]]] = {}
+        for i, transform in _gltf_instances(doc, meshes):
+            if i in cache:
+                for verts, tris in cache[i]:
+                    merged.append(verts, tris, transform)
+                continue
+            mesh = _gltf_object(meshes[i], "mesh")
+            cache[i] = []
+            for entry in _gltf_list(mesh.get("primitives"), "primitives"):
+                prim = _gltf_object(entry, "primitive")
+                if _gltf_int(prim.get("mode", 4), "primitive mode") != 4:
+                    raise ValueError("Only glTF TRIANGLES primitives are supported")
+                if "targets" in prim:
+                    raise ValueError("glTF morph targets are not supported")
+                attrs = _gltf_object(prim.get("attributes"), "primitive attributes")
+                verts = _gltf_accessor(doc, buffers, attrs.get("POSITION"), position=True)
+                if "indices" in prim:
+                    indices = _gltf_accessor(doc, buffers, prim["indices"], position=False).ravel()
+                    if int(indices.max()) >= len(verts):
+                        raise ValueError("glTF triangle index out of bounds")
+                else:
+                    indices = np.arange(len(verts), dtype=np.int32)
+                if len(indices) % 3:
+                    raise ValueError("glTF triangle index or vertex count must be a multiple of three")
+                tris = indices.reshape(-1, 3)
+                merged.append(verts, tris, transform)
+                cache[i].append((verts, tris))
+            if not cache[i]:
+                raise ValueError("glTF mesh requires at least one primitive")
+        return merged.merge()
+    except (OSError, ValueError, RecursionError, OverflowError) as exc:
+        raise ValueError(f"Invalid glTF/GLB: {exc}") from exc
+
+
+def load_mesh(path: str | Path, *, scale: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+    """Load a local triangle mesh by extension, then apply a positive uniform scale."""
+    file = Path(path)
+    suffix = file.suffix.lower()
+    if suffix == ".3mf":
+        return load_3mf(file, scale=scale)
+    if suffix in (".glb", ".gltf"):
+        return load_glb(file, scale=scale)
+    if suffix not in (".stl", ".obj"):
+        raise ValueError(f"Unsupported triangle mesh extension {suffix!r} for {file}")
+    factor = _mesh_scale(scale)
+    verts, tris = (load_stl if suffix == ".stl" else load_obj)(file)
+    if factor != 1.0:
+        with np.errstate(over="ignore", invalid="ignore"):
+            verts = verts * factor
+        if not np.isfinite(verts).all():
+            raise ValueError("Mesh contains non-finite scaled coordinates")
+    return verts, tris
+
+
 def write_binary_stl(
     path: str | Path,
     verts_mm: np.ndarray,
@@ -571,7 +1014,7 @@ def load_part_from_file(
     density_g_mm3: float = 2.70e-3,
     device: str | None = None,
 ) -> GpuBvhPart:
-    """Load a :class:`GpuBvhPart` from a ``.step``/``.stp``, ``.stl``, or ``.obj`` file."""
+    """Load a :class:`GpuBvhPart` from a STEP or supported triangle mesh file."""
     from .part import GpuBvhPart
 
     file_path = Path(path)
@@ -591,8 +1034,9 @@ def load_part_from_file(
             density_g_mm3=density_g_mm3,
             device=device,
         )
-    if suffix == ".stl":
-        verts, tris = load_stl(file_path)
+    if suffix in _TRIANGLE_MESH_SUFFIXES:
+        # Part geometry is millimeter-based; glTF's declared linear unit is meters.
+        verts, tris = load_mesh(file_path, scale=1000.0 if suffix in (".glb", ".gltf") else 1.0)
         return GpuBvhPart.from_mesh(
             part_name,
             verts,
@@ -600,18 +1044,7 @@ def load_part_from_file(
             transform_4x4=transform_4x4,
             density_g_mm3=density_g_mm3,
             device=device,
-            metadata={"source_path": str(file_path), "source_format": "stl"},
-        )
-    if suffix == ".obj":
-        verts, tris = load_obj(file_path)
-        return GpuBvhPart.from_mesh(
-            part_name,
-            verts,
-            tris,
-            transform_4x4=transform_4x4,
-            density_g_mm3=density_g_mm3,
-            device=device,
-            metadata={"source_path": str(file_path), "source_format": "obj"},
+            metadata={"source_path": str(file_path), "source_format": suffix[1:]},
         )
     raise ValueError(
         f"Unsupported CAD/mesh file extension {file_path.suffix!r} for {file_path}; "
