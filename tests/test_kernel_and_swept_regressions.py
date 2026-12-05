@@ -1172,3 +1172,34 @@ def test_pure_numpy_paths_do_not_call_warp_available(
         device="numpy",
     )
     assert r_seq.passed is True
+
+
+def test_legacy_swept_patch_reaches_search_and_sliding(monkeypatch: pytest.MonkeyPatch) -> None:
+    from runout import swept
+
+    va, ta = _make_box_mesh((0, 0, 0), (2, 2, 2))
+    vb, tb = _make_box_mesh((4, 0, 0), (6, 2, 2))
+    pa = GpuBvhPart.from_mesh("a", va, ta, device="numpy")
+    pb = GpuBvhPart.from_mesh("b", vb, tb, device="numpy")
+    u = np.array([1.0, 0.0, 0.0])
+    poses = np.array([0.0, 1.0])
+
+    def search_gaps() -> np.ndarray:
+        return swept._batched_positions_min_dist_gpu([pa], pb, u, poses, 5.0)
+
+    def sliding_gap() -> float:
+        return swept._exact_gap_at_t([pa], pb, u, 1.0)
+
+    def fail_distance(*args, **kwargs):
+        raise RuntimeError("patched swept distance")
+
+    np.testing.assert_array_equal(search_gaps(), [2.0, 1.0])
+    assert sliding_gap() == 1.0
+    with monkeypatch.context() as patch:
+        patch.setattr(swept, "_pair_distance_gpu_impl", fail_distance)
+        with pytest.raises(RuntimeError, match="patched swept distance"):
+            search_gaps()
+        with pytest.raises(RuntimeError, match="patched swept distance"):
+            sliding_gap()
+    np.testing.assert_array_equal(search_gaps(), [2.0, 1.0])
+    assert sliding_gap() == 1.0
