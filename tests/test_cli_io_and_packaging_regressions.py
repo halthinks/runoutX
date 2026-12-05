@@ -5,6 +5,7 @@ import importlib.util
 import json
 import math
 import re
+import subprocess
 import sys
 import warnings
 from pathlib import Path
@@ -16,7 +17,7 @@ import pytest
 
 import runout.cli as cli_mod
 import runout.mujoco as rm
-from runout import GpuBvhPart
+from runout import GpuBvhPart, __version__
 from runout.cli import main
 from runout.mesh_io import export_overlap_stl, load_stl, overlap_mesh_fp64, write_binary_stl
 from runout.runtime import warp_available
@@ -495,6 +496,59 @@ def test_malformed_manifests_exit_2_and_oom_guards(
     captured = capsys.readouterr()
     assert rc_boom == 2
     assert "Error: TypeError: simulated unexpected type mismatch" in captured.err
+
+
+@pytest.mark.parametrize("module", ["runout", "runout.cli"])
+def test_cli_module_entry_points(module: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", module, "--version"], capture_output=True, text=True, check=True,
+    )
+    assert result.stdout == f"runout {__version__}\n"
+
+
+def test_static_and_verify_share_legacy_cli_patch_points(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A 2 mm gap clears the standalone limit but fails the verify gate's limit.
+    va, ta = _box_mesh((0.0, 0.0, 0.0), (10.0, 10.0, 10.0))
+    vb, tb = _box_mesh((12.0, 0.0, 0.0), (22.0, 10.0, 10.0))
+    fa = write_binary_stl(tmp_path / "a.stl", va, ta)
+    fb = write_binary_stl(tmp_path / "b.stl", vb, tb)
+    manifest = tmp_path / "verify.json"
+    manifest.write_text(
+        json.dumps({
+            "parts": [fa.name, fb.name],
+            "gates": [{"type": "static", "min_clearance_mm": 3.0}],
+        }),
+        encoding="utf-8",
+    )
+
+    original_check = cli_mod.check_assembly_geometry_gpu
+    calls: list[tuple[float, bool]] = []
+
+    def observe_check(*args: Any, **kwargs: Any) -> Any:
+        calls.append((kwargs["min_clearance_mm"], kwargs["compute_overlap_volume"]))
+        return original_check(*args, **kwargs)
+
+    monkeypatch.setattr(cli_mod, "check_assembly_geometry_gpu", observe_check)
+    monkeypatch.setattr(cli_mod, "_has_manifold3d", lambda: False)
+    assert main(["check", str(fa), str(fb), "--min-clearance", "1", "--device", "numpy", "--json"]) == 0
+    check = _parse_json(capsys.readouterr().out)
+    assert check["passed"] is True
+    assert check["min_clearance_mm"] == pytest.approx(2.0)
+
+    assert main(["verify", str(manifest), "--device", "numpy", "--json"]) == 1
+    gate = _parse_json(capsys.readouterr().out)["gates"][0]
+    assert gate["status"] == "fail"
+    assert gate["result"]["min_clearance_mm"] == pytest.approx(2.0)
+
+    export = tmp_path / "clash.stl"
+    assert main(["check", str(fa), str(fb), "--export-clash", str(export), "--device", "numpy"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--export-clash requires optional dependency `manifold3d`" in captured.err
+    assert not export.exists()
+    assert calls == [(1.0, False), (3.0, False)]
 
 
 # =============================================================================
