@@ -269,4 +269,4 @@ def test_readme_visuals_and_new_api_docs():
             for attr, value in element.attrib.items():
                 if attr.rsplit("}", 1)[-1] in ("href", "src"):
                     assert value.startswith("#")
-        assert re.search(rf"!\[[^\]]+\]\({re.escape(relative)}\)", readme)
+        assert re.search(rf"!\[[^\]]+\]\((?:https://raw\.githubusercontent\.com/halthinks/runoutX/main/)?{re.escape(relative)}\)", readme)
