@@ -28,6 +28,7 @@ jobs:
           src/runout/types.py src/runout/schemas.py src/runout/findings.py
           src/runout/escape.py src/runout/helical.py src/runout/gradients.py
           src/runout/mcp_server.py src/runout/report_html.py
+          src/runout/cache.py src/runout/rl_env.py
 
   typecheck:
     name: Typecheck (mypy)
@@ -45,6 +46,7 @@ jobs:
           src/runout/types.py src/runout/schemas.py src/runout/findings.py
           src/runout/escape.py src/runout/helical.py src/runout/gradients.py
           src/runout/mcp_server.py src/runout/report_html.py
+          src/runout/cache.py src/runout/rl_env.py
           --follow-imports=silent
 
   build-dist:
